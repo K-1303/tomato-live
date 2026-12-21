@@ -1,0 +1,102 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Tomato Live API",
+    "version": "0.1.0",
+    "description": "Phase 1 foundation. The evaluation actor fixture is available only when EVAL_ACTORS_ENABLED=true."
+  },
+  "servers": [{ "url": "/" }],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "summary": "Check API and dependency health",
+        "responses": {
+          "200": {
+            "description": "Dependencies are available",
+            "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "const": "ok" } }, "required": ["status"] } } }
+          },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/eval/actors": {
+      "post": {
+        "summary": "Create evaluation actors",
+        "description": "Test hook. Disabled unless EVAL_ACTORS_ENABLED=true. Each returned token is a signed JWT for its actor role.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["riders", "restaurants", "customers", "near", "rider_capacity"],
+                "properties": {
+                  "riders": { "type": "integer", "minimum": 0, "maximum": 500 },
+                  "restaurants": { "type": "integer", "minimum": 0, "maximum": 500 },
+                  "customers": { "type": "integer", "minimum": 0, "maximum": 500 },
+                  "near": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["lat", "lng"],
+                    "properties": {
+                      "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+                      "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                    }
+                  },
+                  "rider_capacity": { "type": "integer", "minimum": 1, "maximum": 100 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Actors created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "riders": { "type": "array", "items": { "type": "object", "required": ["id", "token", "capacity"], "properties": { "id": { "type": "string", "format": "uuid" }, "token": { "type": "string" }, "capacity": { "type": "integer" } } } },
+                    "restaurants": { "type": "array", "items": { "type": "object", "required": ["id", "token"], "properties": { "id": { "type": "string", "format": "uuid" }, "token": { "type": "string" } } } },
+                    "customers": { "type": "array", "items": { "type": "object", "required": ["id", "token"], "properties": { "id": { "type": "string", "format": "uuid" }, "token": { "type": "string" } } } }
+                  },
+                  "required": ["riders", "restaurants", "customers"]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": {
+        "description": "Consistent API error response",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "properties": { "code": { "type": "string" }, "message": { "type": "string" } },
+                  "required": ["code", "message"]
+                }
+              },
+              "required": ["error"]
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    }
+  }
+}

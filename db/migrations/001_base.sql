@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('customer', 'restaurant', 'rider', 'admin')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS riders (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    capacity INTEGER NOT NULL CHECK (capacity > 0),
+    load INTEGER NOT NULL DEFAULT 0 CHECK (load BETWEEN 0 AND capacity)
+);
+
+CREATE TABLE IF NOT EXISTS restaurants (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    lat DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN -90 AND 90),
+    lng DOUBLE PRECISION NOT NULL CHECK (lng BETWEEN -180 AND 180)
+);
+
+CREATE TABLE IF NOT EXISTS customers (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+);
