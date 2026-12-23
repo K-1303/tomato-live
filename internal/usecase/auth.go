@@ -13,9 +13,7 @@ type tokenClaims struct {
 	jwt.RegisteredClaims
 }
 
-// Auth issues and verifies JWTs. It only answers "who is this"; whether that
-// role may call an endpoint is checked by the handler, and whether the user
-// owns a resource is checked by the usecase that loads it.
+// Auth issues and verifies JWTs. Role checks live in handlers, ownership checks in usecases.
 type Auth struct {
 	secret []byte
 }
@@ -43,7 +41,6 @@ func (a *Auth) signTokenAt(userID string, role domain.Role, now time.Time) (stri
 	return token.SignedString(a.secret)
 }
 
-// Verify returns the caller identified by a token, or an ErrUnauthenticated error.
 func (a *Auth) Verify(rawToken string) (domain.Principal, error) {
 	claims := &tokenClaims{}
 	token, err := jwt.ParseWithClaims(rawToken, claims, func(*jwt.Token) (any, error) {

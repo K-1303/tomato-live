@@ -22,8 +22,7 @@ func OpenPostgres(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies each *.sql file in fsys once, in name order, and records it in
-// schema_migrations. An advisory lock makes concurrent starts safe.
+// Migrate applies each *.sql file once, in name order, under an advisory lock.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) error {
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
@@ -62,7 +61,7 @@ func applyMigration(ctx context.Context, pool *pgxpool.Pool, name, sqlText strin
 	if applied {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, sqlText, pgx.QueryExecModeSimpleProtocol); err != nil { // simple protocol allows many statements
+	if _, err := tx.Exec(ctx, sqlText, pgx.QueryExecModeSimpleProtocol); err != nil { // simple protocol allows several statements
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (name) VALUES ($1)`, name); err != nil {

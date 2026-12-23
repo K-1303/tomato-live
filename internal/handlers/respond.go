@@ -10,7 +10,6 @@ import (
 	"github.com/tomato-live/backend/internal/domain"
 )
 
-// Every error response has this shape: {"error":{"code":"...","message":"..."}}.
 type errorBody struct {
 	Error struct {
 		Code    string `json:"code"`
@@ -30,9 +29,8 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, body)
 }
 
-// writeUseCaseError turns an error from a usecase into the HTTP response.
-// Expected failures (*domain.AppError) keep their message; anything else is a
-// bug: log it and return a generic 500 so internals never leak.
+// writeUseCaseError maps *domain.AppError to its status; anything else is logged
+// and returned as a generic 500.
 func writeUseCaseError(w http.ResponseWriter, err error) {
 	var appErr *domain.AppError
 	if errors.As(err, &appErr) {
@@ -57,8 +55,7 @@ func writeUseCaseError(w http.ResponseWriter, err error) {
 	writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred")
 }
 
-// decodeJSON reads exactly one JSON object (max 64 KiB, no unknown fields) into dst.
-// On failure it writes the 400 response itself and returns false.
+// decodeJSON reads one JSON object (max 64 KiB, no unknown fields); on failure it writes the 400.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	dec.DisallowUnknownFields()

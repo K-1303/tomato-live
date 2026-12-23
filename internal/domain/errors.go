@@ -5,8 +5,7 @@ import (
 	"fmt"
 )
 
-// Kinds of expected, client-facing failures. Every layer returns an *AppError
-// carrying one of these; the handler maps the kind to an HTTP status.
+// Kinds of expected failures; the handler maps each to an HTTP status.
 var (
 	ErrInvalid         = errors.New("invalid")
 	ErrUnauthenticated = errors.New("unauthenticated")
@@ -15,8 +14,7 @@ var (
 	ErrConflict        = errors.New("conflict")
 )
 
-// AppError is an expected failure whose message is safe to show to the client.
-// Any other error is treated as a bug: logged, and returned as a generic 500.
+// AppError is an expected failure whose message is safe to show the client.
 type AppError struct {
 	Kind    error
 	Message string

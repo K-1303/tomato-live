@@ -7,7 +7,6 @@ import (
 	"github.com/tomato-live/backend/internal/domain"
 )
 
-// ActorRepo is what the Actors usecase needs from storage (implemented by repo/postgres).
 type ActorRepo interface {
 	CreateUser(ctx context.Context, id string, role domain.Role) error
 	CreateRider(ctx context.Context, id string, capacity int) error
@@ -21,7 +20,6 @@ type CreateActorsInput struct {
 	RiderCapacity                  int
 }
 
-// CreatedActor is an actor plus a ready-to-use login token.
 type CreatedActor struct {
 	domain.Actor
 	Token string
@@ -37,8 +35,7 @@ func NewActors(tx Tx, repo ActorRepo, auth *Auth) *Actors {
 	return &Actors{tx: tx, repo: repo, auth: auth}
 }
 
-// Create makes the requested users in one transaction (all or nothing) and
-// signs a token for each. Used by the evaluation test hook.
+// Create makes all actors in one transaction and signs a token for each.
 func (u *Actors) Create(ctx context.Context, in CreateActorsInput) ([]CreatedActor, error) {
 	actors := make([]CreatedActor, 0, in.Riders+in.Restaurants+in.Customers)
 	err := u.tx.Do(ctx, func(ctx context.Context) error {

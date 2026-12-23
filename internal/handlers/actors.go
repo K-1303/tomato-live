@@ -8,15 +8,13 @@ import (
 	"github.com/tomato-live/backend/internal/usecase"
 )
 
-// ActorsUsecase is the part of usecase.Actors the handler uses.
 type ActorsUsecase interface {
 	Create(ctx context.Context, in usecase.CreateActorsInput) ([]usecase.CreatedActor, error)
 }
 
 type actorsHandler struct{ uc ActorsUsecase }
 
-// Request/response types live next to the handler; usecases never see JSON.
-// Pointers tell "missing" apart from 0.
+// Pointers tell a missing field from 0.
 type createActorsRequest struct {
 	Riders        *int `json:"riders"`
 	Restaurants   *int `json:"restaurants"`
@@ -44,7 +42,6 @@ type createActorsResponse struct {
 	Customers   []actorToken `json:"customers"`
 }
 
-// validate checks the shape and ranges of the request and converts it to usecase input.
 func (r createActorsRequest) validate() (usecase.CreateActorsInput, error) {
 	if r.Riders == nil || r.Restaurants == nil || r.Customers == nil || r.RiderCapacity == nil ||
 		r.Near == nil || r.Near.Lat == nil || r.Near.Lng == nil {
@@ -68,7 +65,7 @@ func (r createActorsRequest) validate() (usecase.CreateActorsInput, error) {
 	return in, nil
 }
 
-// create is the pattern every handler follows: decode → validate → usecase → respond.
+// create shows the handler pattern: decode → validate → usecase → respond.
 func (h actorsHandler) create(w http.ResponseWriter, r *http.Request) {
 	var req createActorsRequest
 	if !decodeJSON(w, r, &req) {

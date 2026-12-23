@@ -1,5 +1,4 @@
-// Package postgres is the database repo: every SQL statement lives in
-// db/queries (compiled by sqlc into ./dbgen); this package only calls them.
+// Package postgres is the database repo. SQL lives in db/queries (sqlc generates dbgen).
 package postgres
 
 import (
@@ -23,7 +22,7 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-// Do implements usecase.Tx. If ctx already carries a transaction, fn simply joins it.
+// Do implements usecase.Tx; it joins a transaction already in ctx.
 func (s *Store) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return fn(ctx)
@@ -32,7 +31,7 @@ func (s *Store) Do(ctx context.Context, fn func(ctx context.Context) error) erro
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	defer func() { _ = tx.Rollback(context.Background()) }() // no-op after a successful commit
+	defer func() { _ = tx.Rollback(context.Background()) }() // no-op after commit
 	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
 		return err
 	}
@@ -42,7 +41,7 @@ func (s *Store) Do(ctx context.Context, fn func(ctx context.Context) error) erro
 	return nil
 }
 
-// q returns the sqlc queries bound to the transaction in ctx, or to the pool outside one.
+// q uses the transaction in ctx, else the pool.
 func (s *Store) q(ctx context.Context) *dbgen.Queries {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return dbgen.New(tx)

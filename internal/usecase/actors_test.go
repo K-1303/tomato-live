@@ -9,7 +9,7 @@ import (
 	"github.com/tomato-live/backend/internal/domain"
 )
 
-// fakeTx runs fn directly and records whether it "committed".
+// fakeTx runs fn and records whether it committed.
 type fakeTx struct{ committed bool }
 
 func (f *fakeTx) Do(ctx context.Context, fn func(context.Context) error) error {
@@ -22,7 +22,7 @@ func (f *fakeTx) Do(ctx context.Context, fn func(context.Context) error) error {
 
 type fakeActorRepo struct {
 	users, riders, restaurants, customers int
-	failOnUser                            int // fail the Nth CreateUser call (1-based); 0 = never
+	failOnUser                            int // fail the Nth CreateUser (1-based); 0 = never
 }
 
 func (r *fakeActorRepo) CreateUser(context.Context, string, domain.Role) error {

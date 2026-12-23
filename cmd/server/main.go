@@ -1,8 +1,5 @@
-// Command server runs the API and the background worker in one process.
-//
-// Wiring order is the architecture, bottom to top:
-//
-//	config → connections → repos → usecases → handlers / worker
+// Command server runs the API and the worker in one process.
+// Wiring: config → connections → repos → usecases → handlers / worker.
 package main
 
 import (
@@ -36,7 +33,7 @@ func run() error {
 		return err
 	}
 
-	// Connections.
+	// Connections
 	startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	db, err := platform.OpenPostgres(startCtx, cfg.DatabaseURL)
@@ -53,14 +50,15 @@ func run() error {
 	}
 	defer rdb.Close()
 
-	// Repos: database (repo/postgres). Add repo/redis and repo/external here as they appear.
+	// Repos (add repo/redis and repo/external here)
 	store := postgres.NewStore(db)
 
-	// Usecases: business logic. They receive repos as interfaces.
+	// Usecases
 	auth := usecase.NewAuth(cfg.JWTSecret)
 	actors := usecase.NewActors(store, store, auth)
+	orders := usecase.NewOrders(store, store)
 
-	// Entry points: HTTP handlers and the job worker. Both only call usecases.
+	// Entry points: handlers and worker
 	router := handlers.NewRouter(handlers.Deps{
 		Ready: func(ctx context.Context) error {
 			if err := db.Ping(ctx); err != nil {
@@ -70,6 +68,7 @@ func run() error {
 		},
 		Auth:        auth,
 		Actors:      actors,
+		Orders:      orders,
 		EvalEnabled: cfg.EvalActorsEnabled,
 	})
 	jobs, err := worker.New(cfg.RedisURL)

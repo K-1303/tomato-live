@@ -14,7 +14,6 @@ const (
 	RoleAdmin      Role = "admin"
 )
 
-// Valid reports whether r is one of the four known roles.
 func (r Role) Valid() bool {
 	switch r {
 	case RoleCustomer, RoleRestaurant, RoleRider, RoleAdmin:

@@ -72,7 +72,7 @@ func TestCreateActorsPassesInputAndShapesResponse(t *testing.T) {
 	if stub.got.Riders != 1 || stub.got.RiderCapacity != 2 || stub.got.Lat != 12.9 || stub.got.Lng != 77.6 {
 		t.Fatalf("usecase got unexpected input: %+v", stub.got)
 	}
-	// The response shape is part of the public test contract; check the raw JSON.
+	// raw JSON: the shape is a public contract
 	var got map[string][]map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)

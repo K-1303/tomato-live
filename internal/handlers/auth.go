@@ -9,16 +9,14 @@ import (
 	"github.com/tomato-live/backend/internal/domain"
 )
 
-// TokenVerifier is implemented by usecase.Auth.
 type TokenVerifier interface {
 	Verify(rawToken string) (domain.Principal, error)
 }
 
 type principalKey struct{}
 
-// RequireRole rejects the request unless it carries a valid bearer token whose
-// role is one of roles (401 if no/invalid token, 403 if the wrong role). The
-// caller is then available to the handler through PrincipalFrom.
+// RequireRole returns 401 without a valid token and 403 for other roles; the caller
+// is then available through PrincipalFrom.
 func RequireRole(auth TokenVerifier, roles ...domain.Role) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +39,6 @@ func RequireRole(auth TokenVerifier, roles ...domain.Role) func(http.Handler) ht
 	}
 }
 
-// PrincipalFrom returns the caller set by RequireRole.
 func PrincipalFrom(ctx context.Context) (domain.Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(domain.Principal)
 	return p, ok

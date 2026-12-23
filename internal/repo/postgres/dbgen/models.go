@@ -12,6 +12,38 @@ type Customer struct {
 	UserID pgtype.UUID
 }
 
+type IdempotencyKey struct {
+	CustomerID  pgtype.UUID
+	Key         string
+	RequestHash string
+	OrderID     pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+}
+
+type Order struct {
+	ID           pgtype.UUID
+	CustomerID   pgtype.UUID
+	RestaurantID pgtype.UUID
+	RiderID      pgtype.UUID
+	Status       string
+	TotalCents   int64
+	Items        []byte
+	DropLat      float64
+	DropLng      float64
+	Paid         bool
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+type OrderEvent struct {
+	ID         int64
+	OrderID    pgtype.UUID
+	FromStatus string
+	ToStatus   string
+	ActorID    pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Restaurant struct {
 	UserID pgtype.UUID
 	Lat    float64

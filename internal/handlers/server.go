@@ -1,6 +1,5 @@
-// Package handlers is the HTTP layer. A handler does four things and nothing
-// else: decode the request, validate it, call one usecase, write the response.
-// Business rules and SQL never appear here.
+// Package handlers is the HTTP layer: decode, validate, call one usecase, respond.
+// No business rules or SQL.
 package handlers
 
 import (
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/tomato-live/backend/internal/domain"
 )
 
 //go:embed api/openapi.json
@@ -19,12 +19,12 @@ var openAPISpec []byte
 //go:embed api/docs.html
 var docsPage []byte
 
-// Deps is everything the HTTP layer needs. Usecases are passed as interfaces.
 type Deps struct {
-	Ready       func(ctx context.Context) error // checks Postgres and Redis, for /healthz
-	Auth        TokenVerifier                   // used by RequireRole on protected routes
+	Ready       func(ctx context.Context) error // for /healthz
+	Auth        TokenVerifier
 	Actors      ActorsUsecase
-	EvalEnabled bool // exposes the /api/eval/* test hooks
+	Orders      OrdersUsecase
+	EvalEnabled bool // /api/eval/* test hooks
 }
 
 func NewRouter(d Deps) http.Handler {
@@ -39,8 +39,11 @@ func NewRouter(d Deps) http.Handler {
 		if d.EvalEnabled {
 			r.Post("/eval/actors", actorsHandler{d.Actors}.create)
 		}
-		// Next routes go here, one line each, for example:
-		//   r.With(RequireRole(d.Auth, domain.RoleCustomer)).Post("/orders", orders.create)
+		orders := ordersHandler{d.Orders}
+		anyRole := RequireRole(d.Auth, domain.RoleCustomer, domain.RoleRestaurant, domain.RoleRider, domain.RoleAdmin)
+		r.With(RequireRole(d.Auth, domain.RoleCustomer)).Post("/orders", orders.create)
+		r.With(anyRole).Get("/orders/{id}", orders.get)
+		r.With(anyRole).Post("/orders/{id}/status", orders.updateStatus)
 	})
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
