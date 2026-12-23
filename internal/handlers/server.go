@@ -1,78 +1,85 @@
+// Package handlers is the HTTP layer. A handler does four things and nothing
+// else: decode the request, validate it, call one usecase, write the response.
+// Business rules and SQL never appear here.
 package handlers
 
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"log"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/redis/go-redis/v9"
 )
 
 //go:embed api/openapi.json
 var openAPISpec []byte
 
 //go:embed api/docs.html
-var docsPage string
+var docsPage []byte
 
-type Server struct {
-	DB     *pgxpool.Pool
-	Redis  *redis.Client
-	Actors *EvalActors
+// Deps is everything the HTTP layer needs. Usecases are passed as interfaces.
+type Deps struct {
+	Ready       func(ctx context.Context) error // checks Postgres and Redis, for /healthz
+	Auth        TokenVerifier                   // used by RequireRole on protected routes
+	Actors      ActorsUsecase
+	EvalEnabled bool // exposes the /api/eval/* test hooks
 }
 
-func (s Server) Handler() http.Handler {
-	router := chi.NewRouter()
-	router.Use(recoverer)
-	router.Get("/healthz", s.health)
-	router.Get("/openapi.json", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(openAPISpec)
+func NewRouter(d Deps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(recoverer)
+
+	r.Get("/healthz", health(d.Ready))
+	r.Get("/openapi.json", serve("application/json", openAPISpec))
+	r.Get("/docs", serve("text/html; charset=utf-8", docsPage))
+
+	r.Route("/api", func(r chi.Router) {
+		if d.EvalEnabled {
+			r.Post("/eval/actors", actorsHandler{d.Actors}.create)
+		}
+		// Next routes go here, one line each, for example:
+		//   r.With(RequireRole(d.Auth, domain.RoleCustomer)).Post("/orders", orders.create)
 	})
-	router.Get("/docs", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write([]byte(docsPage))
-	})
-	router.Post("/api/eval/actors", s.Actors.ServeHTTP)
-	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "The requested resource was not found")
 	})
-	router.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "The request method is not allowed")
 	})
-	return router
+	return r
 }
 
-func (s Server) health(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	if err := s.DB.Ping(ctx); err != nil {
-		log.Printf("health check postgres: %v", err)
-		writeError(w, http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE", "A required service is unavailable")
-		return
+func serve(contentType string, body []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		_, _ = w.Write(body)
 	}
-	if err := s.Redis.Ping(ctx).Err(); err != nil {
-		log.Printf("health check redis: %v", err)
-		writeError(w, http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE", "A required service is unavailable")
-		return
+}
+
+func health(ready func(context.Context) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if ready != nil {
+			if err := ready(ctx); err != nil {
+				log.Printf("health check: %v", err)
+				writeError(w, http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE", "A required service is unavailable")
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
 func recoverer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
-			if recovered := recover(); recovered != nil {
-				log.Printf("panic serving %s %s: %v", r.Method, r.URL.Path, recovered)
-				if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/event-stream") {
-					writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred")
-				}
+			if v := recover(); v != nil {
+				log.Printf("panic serving %s %s: %v", r.Method, r.URL.Path, v)
+				writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred")
 			}
 		}()
 		next.ServeHTTP(w, r)

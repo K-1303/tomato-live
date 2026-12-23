@@ -3,82 +3,79 @@ package usecase
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/tomato-live/backend/internal/domain"
 )
 
-type testTransaction struct {
-	committed  bool
-	rolledBack bool
-}
+// fakeTx runs fn directly and records whether it "committed".
+type fakeTx struct{ committed bool }
 
-func (tx *testTransaction) Commit(context.Context) error {
-	tx.committed = true
+func (f *fakeTx) Do(ctx context.Context, fn func(context.Context) error) error {
+	if err := fn(ctx); err != nil {
+		return err
+	}
+	f.committed = true
 	return nil
 }
 
-func (tx *testTransaction) Rollback(context.Context) error {
-	tx.rolledBack = true
-	return nil
+type fakeActorRepo struct {
+	users, riders, restaurants, customers int
+	failOnUser                            int // fail the Nth CreateUser call (1-based); 0 = never
 }
 
-type testTransactions struct {
-	tx *testTransaction
-}
-
-func (manager testTransactions) Begin(ctx context.Context) (context.Context, Transaction, error) {
-	return ctx, manager.tx, nil
-}
-
-type testActorRepository struct {
-	users int
-	fail  bool
-}
-
-func (repo *testActorRepository) CreateUser(context.Context, string, domain.Role) error {
-	repo.users++
-	if repo.fail {
+func (r *fakeActorRepo) CreateUser(context.Context, string, domain.Role) error {
+	r.users++
+	if r.users == r.failOnUser {
 		return errors.New("insert failed")
 	}
 	return nil
 }
-
-func (*testActorRepository) CreateRider(context.Context, string, int) error { return nil }
-func (*testActorRepository) CreateRestaurant(context.Context, string, float64, float64) error {
+func (r *fakeActorRepo) CreateRider(context.Context, string, int) error { r.riders++; return nil }
+func (r *fakeActorRepo) CreateRestaurant(context.Context, string, float64, float64) error {
+	r.restaurants++
 	return nil
 }
-func (*testActorRepository) CreateCustomer(context.Context, string) error { return nil }
+func (r *fakeActorRepo) CreateCustomer(context.Context, string) error { r.customers++; return nil }
 
-func TestActorsCreateCommitsAllRequestedRoles(t *testing.T) {
-	tx := &testTransaction{}
-	repo := &testActorRepository{}
-	service := NewActors(testTransactions{tx: tx}, repo)
+func testAuth() *Auth { return NewAuth([]byte(strings.Repeat("x", 32))) }
 
-	actors, err := service.Create(context.Background(), ActorInput{
-		Riders: 2, Restaurants: 1, Customers: 1, Lat: 37, Lng: -122, RiderCapacity: 2,
+func TestActorsCreateMakesEveryRoleAndSignsTokens(t *testing.T) {
+	tx, repo, auth := &fakeTx{}, &fakeActorRepo{}, testAuth()
+
+	actors, err := NewActors(tx, repo, auth).Create(context.Background(), CreateActorsInput{
+		Riders: 2, Restaurants: 1, Customers: 3, RiderCapacity: 2,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(actors) != 4 || repo.users != 4 || !tx.committed {
-		t.Fatalf("got %d actors, %d users, committed=%t", len(actors), repo.users, tx.committed)
+	if len(actors) != 6 || repo.users != 6 || repo.riders != 2 || repo.restaurants != 1 || repo.customers != 3 {
+		t.Fatalf("unexpected counts: actors=%d repo=%+v", len(actors), repo)
 	}
-	if tx.rolledBack {
-		t.Fatal("committed transaction should not be rolled back")
+	if !tx.committed {
+		t.Fatal("expected the transaction to commit")
+	}
+	for _, a := range actors {
+		p, err := auth.Verify(a.Token)
+		if err != nil || p.UserID != a.ID || p.Role != a.Role {
+			t.Fatalf("token for %s does not verify to the actor: %+v, %v", a.ID, p, err)
+		}
+	}
+	if actors[0].Role != domain.RoleRider || actors[0].Capacity != 2 {
+		t.Fatalf("unexpected first actor: %+v", actors[0])
 	}
 }
 
-func TestActorsCreateDoesNotCommitAfterRepositoryError(t *testing.T) {
-	tx := &testTransaction{}
-	service := NewActors(testTransactions{tx: tx}, &testActorRepository{fail: true})
-
-	if _, err := service.Create(context.Background(), ActorInput{
-		Riders: 1, RiderCapacity: 1,
-	}); err == nil {
-		t.Fatal("expected repository error")
+func TestActorsCreateReturnsErrorAndNoActorsWhenRepoFails(t *testing.T) {
+	tx := &fakeTx{}
+	actors, err := NewActors(tx, &fakeActorRepo{failOnUser: 2}, testAuth()).Create(context.Background(), CreateActorsInput{
+		Riders: 3, RiderCapacity: 1,
+	})
+	if err == nil || actors != nil {
+		t.Fatalf("expected an error and no actors, got %v, %v", actors, err)
 	}
-	if tx.committed || !tx.rolledBack {
-		t.Fatalf("expected rollback without commit: committed=%t rolledBack=%t", tx.committed, tx.rolledBack)
+	if tx.committed {
+		t.Fatal("must not commit after a failure")
 	}
 }

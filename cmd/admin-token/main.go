@@ -3,10 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/tomato-live/backend/internal/domain"
-	"github.com/tomato-live/backend/internal/handlers"
+	"github.com/tomato-live/backend/internal/usecase"
 )
 
 func main() {
@@ -15,7 +14,7 @@ func main() {
 		os.Exit(2)
 	}
 	secret := []byte(os.Getenv("JWT_SECRET"))
-	token, err := handlers.SignToken(os.Args[1], domain.RoleAdmin, secret, time.Now())
+	token, err := usecase.NewAuth(secret).SignToken(os.Args[1], domain.RoleAdmin)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "create admin token: %v\n", err)
 		os.Exit(1)

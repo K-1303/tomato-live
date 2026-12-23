@@ -1,3 +1,8 @@
+// Command server runs the API and the background worker in one process.
+//
+// Wiring order is the architecture, bottom to top:
+//
+//	config → connections → repos → usecases → handlers / worker
 package main
 
 import (
@@ -10,69 +15,95 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tomato-live/backend/db/migrations"
+	"github.com/tomato-live/backend/internal/config"
 	"github.com/tomato-live/backend/internal/handlers"
 	"github.com/tomato-live/backend/internal/platform"
-	"github.com/tomato-live/backend/internal/platform/config"
 	"github.com/tomato-live/backend/internal/repo/postgres"
 	"github.com/tomato-live/backend/internal/usecase"
+	"github.com/tomato-live/backend/internal/worker"
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	startupCtx, cancelStartup := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancelStartup()
 
-	db, err := platform.OpenPostgres(startupCtx, cfg.DatabaseURL, cfg.MigrationDir)
+	// Connections.
+	startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db, err := platform.OpenPostgres(startCtx, cfg.DatabaseURL)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer db.Close()
-
-	redisClient, err := platform.OpenRedis(startupCtx, cfg.RedisURL)
-	if err != nil {
-		log.Fatal(err)
+	if err := platform.Migrate(startCtx, db, migrations.FS); err != nil {
+		return err
 	}
-	defer func() {
-		if err := redisClient.Close(); err != nil {
-			log.Printf("close redis client: %v", err)
-		}
-	}()
+	rdb, err := platform.OpenRedis(startCtx, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer rdb.Close()
 
+	// Repos: database (repo/postgres). Add repo/redis and repo/external here as they appear.
 	store := postgres.NewStore(db)
-	actorService := usecase.NewActors(store, store)
-	handler := handlers.Server{
-		DB:     db,
-		Redis:  redisClient,
-		Actors: handlers.NewEvalActors(actorService, cfg.JWTSecret, cfg.EvalActorsEnabled),
-	}.Handler()
+
+	// Usecases: business logic. They receive repos as interfaces.
+	auth := usecase.NewAuth(cfg.JWTSecret)
+	actors := usecase.NewActors(store, store, auth)
+
+	// Entry points: HTTP handlers and the job worker. Both only call usecases.
+	router := handlers.NewRouter(handlers.Deps{
+		Ready: func(ctx context.Context) error {
+			if err := db.Ping(ctx); err != nil {
+				return err
+			}
+			return rdb.Ping(ctx).Err()
+		},
+		Auth:        auth,
+		Actors:      actors,
+		EvalEnabled: cfg.EvalActorsEnabled,
+	})
+	jobs, err := worker.New(cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	if err := jobs.Start(); err != nil {
+		return err
+	}
+	defer jobs.Stop()
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           handler,
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-
-	serverErrors := make(chan error, 1)
+	serveErr := make(chan error, 1)
 	go func() {
-		log.Printf("Tomato Live API listening on %s", cfg.HTTPAddr)
-		serverErrors <- server.ListenAndServe()
+		log.Printf("Tomato Live listening on %s", cfg.HTTPAddr)
+		serveErr <- server.ListenAndServe()
 	}()
 
-	signalCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	stop, done := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer done()
 	select {
-	case err := <-serverErrors:
+	case err := <-serveErr:
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("serve HTTP: %v", err)
+			return err
 		}
-	case <-signalCtx.Done():
+	case <-stop.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Fatalf("shutdown HTTP server: %v", err)
-		}
+		return server.Shutdown(shutdownCtx)
 	}
+	return nil
 }

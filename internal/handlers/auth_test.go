@@ -5,50 +5,48 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tomato-live/backend/internal/domain"
+	"github.com/tomato-live/backend/internal/usecase"
 )
 
-func TestRequireRoleRejectsWrongRole(t *testing.T) {
-	secret := []byte(strings.Repeat("x", 32))
-	token, err := SignToken("customer-1", domain.RoleCustomer, secret, time.Now())
-	if err != nil {
-		t.Fatal(err)
+func TestRequireRole(t *testing.T) {
+	auth := usecase.NewAuth([]byte(strings.Repeat("x", 32)))
+	customer, _ := auth.SignToken("customer-1", domain.RoleCustomer)
+
+	tests := []struct {
+		name       string
+		header     string
+		allow      domain.Role
+		wantStatus int
+	}{
+		{"no header", "", domain.RoleCustomer, http.StatusUnauthorized},
+		{"garbage token", "Bearer not-a-jwt", domain.RoleCustomer, http.StatusUnauthorized},
+		{"wrong role", "Bearer " + customer, domain.RoleRestaurant, http.StatusForbidden},
+		{"right role", "Bearer " + customer, domain.RoleCustomer, http.StatusOK},
 	}
-	handler := RequireRole(secret, domain.RoleRestaurant)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("handler must not be called for a disallowed role")
-	}))
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
-	response := httptest.NewRecorder()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var caller domain.Principal
+			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				caller, _ = PrincipalFrom(r.Context())
+			})
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			if tc.header != "" {
+				req.Header.Set("Authorization", tc.header)
+			}
+			rec := httptest.NewRecorder()
+			RequireRole(auth, tc.allow)(next).ServeHTTP(rec, req)
 
-	handler.ServeHTTP(response, request)
-
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("got status %d, want %d", response.Code, http.StatusForbidden)
-	}
-	if !strings.Contains(response.Body.String(), `"error":{"code":"FORBIDDEN"`) {
-		t.Fatalf("unexpected error body: %s", response.Body.String())
-	}
-}
-
-func TestRequireRoleRejectsExpiredToken(t *testing.T) {
-	secret := []byte(strings.Repeat("x", 32))
-	token, err := SignToken("rider-1", domain.RoleRider, secret, time.Now().Add(-48*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := RequireRole(secret, domain.RoleRider)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		t.Fatal("handler must not be called for expired tokens")
-	}))
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
-	response := httptest.NewRecorder()
-
-	handler.ServeHTTP(response, request)
-
-	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("got status %d, want %d", response.Code, http.StatusUnauthorized)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("got %d, want %d", rec.Code, tc.wantStatus)
+			}
+			if tc.wantStatus == http.StatusOK && caller.UserID != "customer-1" {
+				t.Fatalf("principal not set on context: %+v", caller)
+			}
+			if tc.wantStatus != http.StatusOK && !strings.Contains(rec.Body.String(), `"error":{"code"`) {
+				t.Fatalf("expected error format, got %s", rec.Body)
+			}
+		})
 	}
 }

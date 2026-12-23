@@ -1,15 +1,16 @@
+// Package postgres is the database repo: every SQL statement lives in
+// db/queries (compiled by sqlc into ./dbgen); this package only calls them.
 package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/tomato-live/backend/internal/domain"
 	"github.com/tomato-live/backend/internal/repo/postgres/dbgen"
-	"github.com/tomato-live/backend/internal/usecase"
 )
 
 type txKey struct{}
@@ -22,57 +23,37 @@ func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-func (s *Store) Begin(ctx context.Context) (context.Context, usecase.Transaction, error) {
+// Do implements usecase.Tx. If ctx already carries a transaction, fn simply joins it.
+func (s *Store) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return fn(ctx)
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return nil, nil, err
+		return fmt.Errorf("begin transaction: %w", err)
 	}
-	return context.WithValue(ctx, txKey{}, tx), tx, nil
-}
-
-func (s *Store) CreateUser(ctx context.Context, id string, role domain.Role) error {
-	queries, dbID, err := s.queries(ctx, id)
-	if err != nil {
+	defer func() { _ = tx.Rollback(context.Background()) }() // no-op after a successful commit
+	if err := fn(context.WithValue(ctx, txKey{}, tx)); err != nil {
 		return err
 	}
-	return queries.CreateUser(ctx, dbgen.CreateUserParams{ID: dbID, Role: string(role)})
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	return nil
 }
 
-func (s *Store) CreateRider(ctx context.Context, id string, capacity int) error {
-	queries, dbID, err := s.queries(ctx, id)
-	if err != nil {
-		return err
+// q returns the sqlc queries bound to the transaction in ctx, or to the pool outside one.
+func (s *Store) q(ctx context.Context) *dbgen.Queries {
+	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
+		return dbgen.New(tx)
 	}
-	return queries.CreateRider(ctx, dbgen.CreateRiderParams{UserID: dbID, Capacity: int32(capacity)})
+	return dbgen.New(s.pool)
 }
 
-func (s *Store) CreateRestaurant(ctx context.Context, id string, lat, lng float64) error {
-	queries, dbID, err := s.queries(ctx, id)
-	if err != nil {
-		return err
+func toUUID(id string) (pgtype.UUID, error) {
+	var u pgtype.UUID
+	if err := u.Scan(id); err != nil {
+		return u, errors.Join(fmt.Errorf("invalid uuid %q", id), err)
 	}
-	return queries.CreateRestaurant(ctx, dbgen.CreateRestaurantParams{UserID: dbID, Lat: lat, Lng: lng})
+	return u, nil
 }
-
-func (s *Store) CreateCustomer(ctx context.Context, id string) error {
-	queries, dbID, err := s.queries(ctx, id)
-	if err != nil {
-		return err
-	}
-	return queries.CreateCustomer(ctx, dbID)
-}
-
-func (s *Store) queries(ctx context.Context, id string) (*dbgen.Queries, pgtype.UUID, error) {
-	tx, ok := ctx.Value(txKey{}).(pgx.Tx)
-	if !ok {
-		return nil, pgtype.UUID{}, fmt.Errorf("postgres transaction missing from context")
-	}
-	var dbID pgtype.UUID
-	if err := dbID.Scan(id); err != nil {
-		return nil, pgtype.UUID{}, fmt.Errorf("parse actor ID: %w", err)
-	}
-	return dbgen.New(tx), dbID, nil
-}
-
-var _ usecase.TransactionManager = (*Store)(nil)
-var _ usecase.ActorRepository = (*Store)(nil)
