@@ -3,3 +3,7 @@
 !.env.example
 coverage.out
 bin/
+
+# Postman local view (generated); the committed collection is postman/*.postman_collection.json
+/postman/.postman/
+/postman/postman/

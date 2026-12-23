@@ -12,10 +12,18 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func do(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+func newRequest(method, path, body string) *http.Request {
+	return httptest.NewRequest(method, path, strings.NewReader(body))
+}
+
+func serveRequest(h http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+	h.ServeHTTP(rec, req)
 	return rec
+}
+
+func do(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	return serveRequest(h, newRequest(method, path, body))
 }
 
 func TestDocsAndOpenAPISpecAreServed(t *testing.T) {

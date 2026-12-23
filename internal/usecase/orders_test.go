@@ -151,6 +151,7 @@ func TestUpdateStatusWalksTheHappyPathAndRecordsEvents(t *testing.T) {
 	repo := newFakeOrderRepo()
 	uc := NewOrders(&fakeTx{}, repo)
 	o := placedOrder(t, repo)
+	markPaid(repo, o.ID)
 	for _, to := range []domain.OrderStatus{domain.OrderAccepted, domain.OrderReady} {
 		updated, err := uc.UpdateStatus(context.Background(), rest1, o.ID, to)
 		if err != nil || updated.Status != to {
@@ -189,6 +190,33 @@ func TestUpdateStatusRejections(t *testing.T) {
 	}
 	if repo.orders[o.ID].Status != domain.OrderPlaced || len(repo.events) != 0 {
 		t.Fatalf("rejected requests must change nothing: %+v, events %v", repo.orders[o.ID], repo.events)
+	}
+}
+
+func markPaid(repo *fakeOrderRepo, id string) {
+	o := repo.orders[id]
+	o.Paid = true
+	repo.orders[id] = o
+}
+
+func TestAcceptingNeedsPayment(t *testing.T) {
+	repo := newFakeOrderRepo()
+	uc := NewOrders(&fakeTx{}, repo)
+	o := placedOrder(t, repo)
+
+	if _, err := uc.UpdateStatus(context.Background(), rest1, o.ID, domain.OrderAccepted); !errors.Is(err, domain.ErrConflict) {
+		t.Fatalf("unpaid accept: got %v, want conflict", err)
+	}
+	// Role and legality are checked before payment, so a customer still gets 403.
+	if _, err := uc.UpdateStatus(context.Background(), cust1, o.ID, domain.OrderAccepted); !errors.Is(err, domain.ErrForbidden) {
+		t.Fatalf("customer accept: got %v, want forbidden", err)
+	}
+	// Cancelling needs no payment.
+	if _, err := uc.UpdateStatus(context.Background(), cust1, o.ID, domain.OrderCancelled); err != nil {
+		t.Fatalf("cancel unpaid: %v", err)
+	}
+	if len(repo.events) != 1 {
+		t.Fatalf("only the cancel should be recorded, got %v", repo.events)
 	}
 }
 

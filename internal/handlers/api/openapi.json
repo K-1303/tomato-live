@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tomato Live API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Orders API. Send tokens as Authorization: Bearer <jwt>. Roles: customer, restaurant, rider, admin. The evaluation actor fixture is available only when EVAL_ACTORS_ENABLED=true."
   },
   "servers": [{ "url": "/" }],
@@ -60,7 +60,7 @@
     "/api/orders/{id}/status": {
       "post": {
         "summary": "Change an order's status",
-        "description": "Legal moves: PLACED→ACCEPTED (restaurant), ACCEPTED→READY (restaurant), READY→PICKED_UP and PICKED_UP→DELIVERED (assigned rider), PLACED→CANCELLED (customer, restaurant, admin), ACCEPTED→CANCELLED (restaurant, admin), READY→CANCELLED (admin). A move that does not exist is 409; a legal move by a role that may not make it is 403.",
+        "description": "Legal moves: PLACED→ACCEPTED (restaurant), ACCEPTED→READY (restaurant), READY→PICKED_UP and PICKED_UP→DELIVERED (assigned rider), PLACED→CANCELLED (customer, restaurant, admin), ACCEPTED→CANCELLED (restaurant, admin), READY→CANCELLED (admin). ACCEPTED also needs the order to be paid (409 otherwise). A move that does not exist is 409; a legal move by a role that may not make it is 403.",
         "security": [{ "bearerAuth": [] }],
         "parameters": [{ "$ref": "#/components/parameters/OrderId" }],
         "requestBody": {
@@ -72,6 +72,46 @@
           "400": { "$ref": "#/components/responses/Error" },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/payments/webhook": {
+      "post": {
+        "summary": "Payment provider webhook",
+        "description": "Called by the payment provider, not by users, so no bearer token. X-Signature is t=<unix seconds>,v1=<hex HMAC-SHA256(secret, \"<t>.<raw body>\")>. A bad signature or a timestamp more than 300 seconds from now is 401. An event id that was already processed is 409 and changes nothing. The amount must equal the order total. The order can then be accepted by its restaurant.",
+        "parameters": [
+          { "name": "X-Signature", "in": "header", "required": true, "schema": { "type": "string", "example": "t=1800000000,v1=5d41402abc4b2a76b9719d911017c592..." } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["id", "type", "data"],
+                "properties": {
+                  "id": { "type": "string", "maxLength": 255, "description": "Unique event id; used to reject replays" },
+                  "type": { "type": "string", "enum": ["payment.succeeded"] },
+                  "data": {
+                    "type": "object",
+                    "required": ["order_id", "amount"],
+                    "properties": {
+                      "order_id": { "type": "string", "format": "uuid" },
+                      "amount": { "type": "number", "exclusiveMinimum": 0, "multipleOf": 0.01, "description": "Must equal the order total" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Payment recorded; the order is now paid", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "const": "ok" } } } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
           "404": { "$ref": "#/components/responses/Error" },
           "409": { "$ref": "#/components/responses/Error" },
           "500": { "$ref": "#/components/responses/Error" }

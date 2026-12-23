@@ -5,15 +5,43 @@ import (
 	"testing"
 )
 
+func setSecrets(t *testing.T) {
+	t.Helper()
+	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
+	t.Setenv("WEBHOOK_SECRET", "whsec_aiopen_r2_test")
+}
+
 func TestLoadRequiresStrongJWTSecret(t *testing.T) {
+	setSecrets(t)
 	t.Setenv("JWT_SECRET", "short")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected a short JWT secret to be rejected")
 	}
 }
 
+func TestLoadRequiresWebhookSecret(t *testing.T) {
+	for _, value := range []string{"", "short"} {
+		setSecrets(t)
+		t.Setenv("WEBHOOK_SECRET", value)
+		if _, err := Load(); err == nil {
+			t.Fatalf("expected WEBHOOK_SECRET %q to be rejected", value)
+		}
+	}
+}
+
+func TestLoadReadsWebhookSecret(t *testing.T) {
+	setSecrets(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(cfg.WebhookSecret) != "whsec_aiopen_r2_test" {
+		t.Fatalf("got %q", cfg.WebhookSecret)
+	}
+}
+
 func TestLoadParsesEvalFeatureFlag(t *testing.T) {
-	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
+	setSecrets(t)
 	t.Setenv("EVAL_ACTORS_ENABLED", "true")
 	cfg, err := Load()
 	if err != nil {
@@ -25,7 +53,7 @@ func TestLoadParsesEvalFeatureFlag(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidEvalFeatureFlag(t *testing.T) {
-	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
+	setSecrets(t)
 	t.Setenv("EVAL_ACTORS_ENABLED", "enabled")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected invalid evaluation flag to be rejected")
@@ -33,7 +61,7 @@ func TestLoadRejectsInvalidEvalFeatureFlag(t *testing.T) {
 }
 
 func TestLoadDefaultsEvaluationActorsToDisabled(t *testing.T) {
-	t.Setenv("JWT_SECRET", strings.Repeat("x", 32))
+	setSecrets(t)
 	t.Setenv("EVAL_ACTORS_ENABLED", "")
 	cfg, err := Load()
 	if err != nil {

@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,8 @@ type world struct {
 	ctx        context.Context
 	pool       *pgxpool.Pool
 	orders     *usecase.Orders
+	payments   *usecase.Payments
+	auth       *usecase.Auth
 	customers  []usecase.CreatedActor
 	restaurant usecase.CreatedActor
 	rider      usecase.CreatedActor
@@ -28,13 +31,18 @@ func newWorld(t *testing.T, customers int) world {
 	pool := testdb.New(t)
 	store := postgres.NewStore(pool)
 	ctx := context.Background()
-	actors, err := usecase.NewActors(store, store, usecase.NewAuth([]byte(strings.Repeat("x", 32)))).Create(ctx,
+	auth := usecase.NewAuth([]byte(strings.Repeat("x", 32)))
+	actors, err := usecase.NewActors(store, store, auth).Create(ctx,
 		usecase.CreateActorsInput{Riders: 1, Restaurants: 1, Customers: customers, Lat: 12.9, Lng: 77.6, RiderCapacity: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := world{ctx: ctx, pool: pool, orders: usecase.NewOrders(store, store), rider: actors[0], restaurant: actors[1], customers: actors[2:]}
-	return w
+	return world{
+		ctx: ctx, pool: pool, auth: auth,
+		orders:   usecase.NewOrders(store, store),
+		payments: usecase.NewPayments(store, store, []byte(webhookSecret)),
+		rider:    actors[0], restaurant: actors[1], customers: actors[2:],
+	}
 }
 
 func (w world) input(customer int, key string, qty int) usecase.CreateOrderInput {
@@ -164,6 +172,7 @@ func TestOrderLifecycleThroughTheDatabase(t *testing.T) {
 	if _, err := w.orders.Get(w.ctx, rider, order.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("unassigned rider: got %v", err)
 	}
+	w.pay(t, order, "evt-lifecycle")
 	for _, step := range []struct {
 		who domain.Principal
 		to  domain.OrderStatus
@@ -202,6 +211,7 @@ func TestRacingAcceptAndCancelHaveExactlyOneWinner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		w.pay(t, order, fmt.Sprintf("evt-round-%d", round))
 		var wg sync.WaitGroup
 		errs := make([]error, 2)
 		start := make(chan struct{})

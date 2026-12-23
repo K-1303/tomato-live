@@ -40,6 +40,22 @@
     {
       "key": "idemKey",
       "value": ""
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "webhookBody",
+      "value": ""
+    },
+    {
+      "key": "signature",
+      "value": ""
+    },
+    {
+      "key": "webhookSecret",
+      "value": "whsec_aiopen_r2_test"
     }
   ],
   "item": [
@@ -839,7 +855,613 @@
       ]
     },
     {
-      "name": "4. Status machine",
+      "name": "4. Payments",
+      "item": [
+        {
+          "name": "Accept before payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"CONFLICT\"', () => pm.expect(j.error.code).to.eql(\"CONFLICT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{restaurantToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}",
+                "status"
+              ]
+            },
+            "description": "An unpaid order cannot be accepted.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"status\":\"ACCEPTED\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: no signature",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', '');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"UNAUTHORIZED\"', () => pm.expect(j.error.code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: forged signature",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, 'wrong-secret').toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"UNAUTHORIZED\"', () => pm.expect(j.error.code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "Signed with the wrong secret.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: stale timestamp",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (-3600);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 401', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"UNAUTHORIZED\"', () => pm.expect(j.error.code).to.eql(\"UNAUTHORIZED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "Correctly signed, but an hour old. Anything more than 300 seconds off is rejected.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: wrong amount",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 1.0 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 400', () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"INVALID_REQUEST\"', () => pm.expect(j.error.code).to.eql(\"INVALID_REQUEST\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "Valid signature, but the amount is not the order total.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: unknown order",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: \"99999999-9999-4999-8999-999999999999\", amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 404', () => pm.response.to.have.status(404));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"NOT_FOUND\"', () => pm.expect(j.error.code).to.eql(\"NOT_FOUND\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: valid (pays the order)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('status = \"ok\"', () => pm.expect(j.status).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "Signature: t=<unix>,v1=HMAC-SHA256(secret, t + '.' + raw body). The pre-request script computes it.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Order is now paid",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('paid = true', () => pm.expect(j.paid).to.eql(true));",
+                  "pm.test('status = \"PLACED\"', () => pm.expect(j.status).to.eql(\"PLACED\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{orderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{orderId}}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Webhook: replay of the same event",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.collectionVariables.get('eventId');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"CONFLICT\"', () => pm.expect(j.error.code).to.eql(\"CONFLICT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "Same event id again, with a fresh valid signature. Rejected; nothing changes.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Webhook: second payment event for a paid order",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const eventId = pm.variables.replaceIn('{{$guid}}');",
+                  "pm.collectionVariables.set('eventId', eventId);",
+                  "const body = JSON.stringify({ id: eventId, type: 'payment.succeeded', data: { order_id: pm.collectionVariables.get('orderId'), amount: 22.99 } });",
+                  "const t = Math.floor(Date.now() / 1000) + (0);",
+                  "pm.collectionVariables.set('webhookBody', body);",
+                  "pm.collectionVariables.set('signature', 't=' + t + ',v1=' + CryptoJS.HmacSHA256(t + '.' + body, pm.collectionVariables.get('webhookSecret')).toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('error.code = \"CONFLICT\"', () => pm.expect(j.error.code).to.eql(\"CONFLICT\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Signature",
+                "value": "{{signature}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payments/webhook",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payments",
+                "webhook"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{{webhookBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Status machine",
       "item": [
         {
           "name": "Illegal jump PLACED to READY",
@@ -1290,7 +1912,7 @@
       ]
     },
     {
-      "name": "5. Cancellation",
+      "name": "6. Cancellation",
       "item": [
         {
           "name": "Customer cancels own PLACED order",

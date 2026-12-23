@@ -57,6 +57,7 @@ func run() error {
 	auth := usecase.NewAuth(cfg.JWTSecret)
 	actors := usecase.NewActors(store, store, auth)
 	orders := usecase.NewOrders(store, store)
+	payments := usecase.NewPayments(store, store, cfg.WebhookSecret)
 
 	// Entry points: handlers and worker
 	router := handlers.NewRouter(handlers.Deps{
@@ -69,6 +70,7 @@ func run() error {
 		Auth:        auth,
 		Actors:      actors,
 		Orders:      orders,
+		Payments:    payments,
 		EvalEnabled: cfg.EvalActorsEnabled,
 	})
 	jobs, err := worker.New(cfg.RedisURL)

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -105,16 +104,16 @@ func (r createOrderRequest) toInput(customerID, key string) (usecase.CreateOrder
 	items := make([]domain.OrderItem, 0, len(r.Items))
 	for _, it := range r.Items {
 		name := strings.TrimSpace(it.Name)
-		cents := math.Round(it.Price * 100)
+		cents, exact := domain.ToCents(it.Price)
 		switch {
 		case name == "" || len(name) > 100:
 			return usecase.CreateOrderInput{}, invalid("each item needs a name of 1 to 100 characters")
 		case it.Qty < 1 || it.Qty > maxQty:
 			return usecase.CreateOrderInput{}, invalid("each item qty must be between 1 and 100")
-		case it.Price <= 0 || it.Price > maxPrice || math.Abs(it.Price*100-cents) > 1e-6:
+		case !exact || it.Price <= 0 || it.Price > maxPrice:
 			return usecase.CreateOrderInput{}, invalid("each item price must be positive, at most 100000, with at most 2 decimals")
 		}
-		items = append(items, domain.OrderItem{Name: name, Qty: it.Qty, PriceCents: int64(cents)})
+		items = append(items, domain.OrderItem{Name: name, Qty: it.Qty, PriceCents: cents})
 	}
 	return usecase.CreateOrderInput{
 		CustomerID:     customerID,

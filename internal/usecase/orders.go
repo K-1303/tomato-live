@@ -131,6 +131,9 @@ func (u *Orders) UpdateStatus(ctx context.Context, caller domain.Principal, id s
 		if err := domain.CheckTransition(order.Status, to, caller.Role); err != nil {
 			return err
 		}
+		if to == domain.OrderAccepted && !order.Paid {
+			return domain.NewError(domain.ErrConflict, "the order must be paid before it can be accepted")
+		}
 		if err := u.repo.SetOrderStatus(ctx, id, to); err != nil {
 			return fmt.Errorf("set status: %w", err)
 		}

@@ -32,6 +32,7 @@ services:
       DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in your environment}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in your environment}
       EVAL_ACTORS_ENABLED: ${EVAL_ACTORS_ENABLED:-true}
     depends_on:
       postgres:

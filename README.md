@@ -74,6 +74,7 @@ The API is at `http://localhost:8080`. The server needs Postgres and Redis at st
 | Variable | Default | Meaning |
 |---|---|---|
 | `JWT_SECRET` | none, required | At least 32 bytes. Signs and verifies tokens |
+| `WEBHOOK_SECRET` | none, required | At least 16 bytes. Signs payment webhooks (the test deployment uses `whsec_aiopen_r2_test`) |
 | `DATABASE_URL` | local Postgres | PostgreSQL connection string |
 | `REDIS_URL` | `redis://localhost:6379/0` | Job queue, locations and pub/sub |
 | `HTTP_ADDR` | `:8080` | Listen address |

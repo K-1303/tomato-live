@@ -44,6 +44,13 @@ type OrderEvent struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type PaymentEvent struct {
+	ID          string
+	OrderID     pgtype.UUID
+	AmountCents int64
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Restaurant struct {
 	UserID pgtype.UUID
 	Lat    float64
