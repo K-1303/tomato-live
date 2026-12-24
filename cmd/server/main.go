@@ -17,6 +17,7 @@ import (
 	"github.com/tomato-live/backend/internal/handlers"
 	"github.com/tomato-live/backend/internal/platform"
 	"github.com/tomato-live/backend/internal/repo/postgres"
+	redisrepo "github.com/tomato-live/backend/internal/repo/redis"
 	"github.com/tomato-live/backend/internal/usecase"
 	"github.com/tomato-live/backend/internal/worker"
 )
@@ -52,12 +53,14 @@ func run() error {
 
 	// Repos (add repo/redis and repo/external here)
 	store := postgres.NewStore(db)
+	locationRepo := redisrepo.NewLocations(rdb, "")
 
 	// Usecases
 	auth := usecase.NewAuth(cfg.JWTSecret)
 	actors := usecase.NewActors(store, store, auth)
 	orders := usecase.NewOrders(store, store)
 	payments := usecase.NewPayments(store, store, cfg.WebhookSecret)
+	locations := usecase.NewLocations(locationRepo)
 
 	// Entry points: handlers and worker
 	router := handlers.NewRouter(handlers.Deps{
@@ -71,6 +74,7 @@ func run() error {
 		Actors:      actors,
 		Orders:      orders,
 		Payments:    payments,
+		Locations:   locations,
 		EvalEnabled: cfg.EvalActorsEnabled,
 	})
 	jobs, err := worker.New(cfg.RedisURL)

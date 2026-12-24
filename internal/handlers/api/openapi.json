@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Tomato Live API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "description": "Orders API. Send tokens as Authorization: Bearer <jwt>. Roles: customer, restaurant, rider, admin. The evaluation actor fixture is available only when EVAL_ACTORS_ENABLED=true."
   },
   "servers": [{ "url": "/" }],
@@ -114,6 +114,37 @@
           "401": { "$ref": "#/components/responses/Error" },
           "404": { "$ref": "#/components/responses/Error" },
           "409": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/riders/{id}/location": {
+      "post": {
+        "summary": "Report a rider's position",
+        "description": "Rider only, and only for their own id (403 otherwise). Riders send this every 5 seconds. The server stamps it with its own clock; a rider with no ping for 60 seconds is offline and is not offered orders. Stored in Redis only, never in Postgres.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["lat", "lng"],
+                "properties": {
+                  "lat": { "type": "number", "minimum": -85.05112878, "maximum": 85.05112878, "description": "Redis GEO cannot store latitudes beyond about 85.05" },
+                  "lng": { "type": "number", "minimum": -180, "maximum": 180 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Position recorded", "content": { "application/json": { "schema": { "type": "object", "properties": { "status": { "type": "string", "const": "ok" } } } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
           "500": { "$ref": "#/components/responses/Error" }
         }
       }

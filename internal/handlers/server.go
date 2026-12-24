@@ -25,6 +25,7 @@ type Deps struct {
 	Actors      ActorsUsecase
 	Orders      OrdersUsecase
 	Payments    PaymentsUsecase
+	Locations   LocationsUsecase
 	EvalEnabled bool // /api/eval/* test hooks
 }
 
@@ -46,6 +47,7 @@ func NewRouter(d Deps) http.Handler {
 		r.With(anyRole).Get("/orders/{id}", orders.get)
 		r.With(anyRole).Post("/orders/{id}/status", orders.updateStatus)
 		r.Post("/payments/webhook", paymentsHandler{d.Payments}.webhook)
+		r.With(RequireRole(d.Auth, domain.RoleRider)).Post("/riders/{id}/location", ridersHandler{d.Locations}.location)
 	})
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {

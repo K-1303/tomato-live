@@ -123,10 +123,11 @@ go test ./...
 
 Unit tests need no database: usecases are tested with fakes and handlers with stub usecases.
 
-Database tests run the real usecases against real Postgres, including parallel requests. They are skipped unless you point them at a database; each test makes its own throwaway schema, so your data is not touched:
+Database and Redis tests run the real usecases against real Postgres and Redis, including parallel requests. They are skipped unless you point them at the services; each test gets its own throwaway schema or key prefix, so your data is not touched:
 
 ```sh
-TEST_DATABASE_URL='postgres://tomato:tomato@localhost:5432/tomato?sslmode=disable' go test -race ./...
+TEST_DATABASE_URL='postgres://tomato:tomato@localhost:5432/tomato?sslmode=disable' \
+TEST_REDIS_URL='redis://localhost:6379/0' go test -race ./...
 ```
 
 `TestEveryAPIRouteIsDocumentedInOpenAPI` fails if a route is added without describing it in `openapi.json`. Run `make generate` after changing anything in `db/`.
