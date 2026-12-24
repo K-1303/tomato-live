@@ -11,3 +11,5 @@ type NearbyRider struct {
 	Lat        float64
 	Lng        float64
 }
+
+type Point struct{ Lat, Lng float64 }

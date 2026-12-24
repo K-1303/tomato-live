@@ -10,6 +10,7 @@ import (
 
 	"github.com/tomato-live/backend/internal/domain"
 	"github.com/tomato-live/backend/internal/handlers"
+	redisrepo "github.com/tomato-live/backend/internal/repo/redis"
 	"github.com/tomato-live/backend/internal/usecase"
 )
 
@@ -17,7 +18,7 @@ import (
 func TestPingOverHTTPIsFoundByNearestQuery(t *testing.T) {
 	e := newEnv(t)
 	auth := usecase.NewAuth([]byte(strings.Repeat("x", 32)))
-	router := handlers.NewRouter(handlers.Deps{Auth: auth, Locations: usecase.NewLocations(e.repo)})
+	router := handlers.NewRouter(handlers.Deps{Auth: auth, Locations: usecase.NewLocations(e.repo, redisrepo.NewEvents(e.client, e.prefix))})
 
 	const near, far = "55555555-5555-4555-8555-555555555555", "66666666-6666-4666-8666-666666666666"
 	send := func(id, token string, lat float64) int {

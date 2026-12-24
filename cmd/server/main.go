@@ -54,13 +54,17 @@ func run() error {
 	// Repos (add repo/redis and repo/external here)
 	store := postgres.NewStore(db)
 	locationRepo := redisrepo.NewLocations(rdb, "")
+	queue := redisrepo.NewQueue(rdb)
+	events := redisrepo.NewEvents(rdb, "")
 
 	// Usecases
 	auth := usecase.NewAuth(cfg.JWTSecret)
 	actors := usecase.NewActors(store, store, auth)
-	orders := usecase.NewOrders(store, store)
+	orders := usecase.NewOrders(store, store, queue, events)
 	payments := usecase.NewPayments(store, store, cfg.WebhookSecret)
-	locations := usecase.NewLocations(locationRepo)
+	locations := usecase.NewLocations(locationRepo, events)
+	dispatch := usecase.NewDispatch(store, store, locationRepo, queue, events)
+	tracking := usecase.NewTracking(store, locationRepo, events)
 
 	// Entry points: handlers and worker
 	router := handlers.NewRouter(handlers.Deps{
@@ -75,9 +79,11 @@ func run() error {
 		Orders:      orders,
 		Payments:    payments,
 		Locations:   locations,
+		Dispatch:    dispatch,
+		Tracking:    tracking,
 		EvalEnabled: cfg.EvalActorsEnabled,
 	})
-	jobs, err := worker.New(cfg.RedisURL)
+	jobs, err := worker.New(cfg.RedisURL, dispatch)
 	if err != nil {
 		return err
 	}

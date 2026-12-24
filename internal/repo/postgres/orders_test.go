@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tomato-live/backend/internal/domain"
@@ -39,7 +40,7 @@ func newWorld(t *testing.T, customers int) world {
 	}
 	return world{
 		ctx: ctx, pool: pool, auth: auth,
-		orders:   usecase.NewOrders(store, store),
+		orders:   usecase.NewOrders(store, store, noQueue{}, noEvents{}),
 		payments: usecase.NewPayments(store, store, []byte(webhookSecret)),
 		rider:    actors[0], restaurant: actors[1], customers: actors[2:],
 	}
@@ -181,8 +182,11 @@ func TestOrderLifecycleThroughTheDatabase(t *testing.T) {
 			t.Fatalf("→%s: %v", step.to, err)
 		}
 	}
-	// Phase 5 assigns riders; do it by hand
+	// Dispatch has its own tests; assign by hand, holding a slot as dispatch does.
 	if _, err := w.pool.Exec(w.ctx, `UPDATE orders SET rider_id = $1 WHERE id = $2`, w.rider.ID, order.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.pool.Exec(w.ctx, `UPDATE riders SET load = 1 WHERE user_id = $1`, w.rider.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, to := range []domain.OrderStatus{domain.OrderPickedUp, domain.OrderDelivered} {
@@ -247,3 +251,20 @@ func TestRacingAcceptAndCancelHaveExactlyOneWinner(t *testing.T) {
 		t.Fatalf("got %d events, want one per order (40)", w.count(t, "order_events"))
 	}
 }
+
+// noQueue drops jobs: these tests do not run the worker.
+type noQueue struct{}
+
+func (noQueue) EnqueueOffer(context.Context, string) error                 { return nil }
+func (noQueue) EnqueueExpire(context.Context, string, time.Duration) error { return nil }
+
+// noEvents drops live updates: these tests do not watch orders.
+type noEvents struct{}
+
+func (noEvents) Publish(context.Context, string, domain.TrackEvent) error { return nil }
+func (noEvents) Subscribe(context.Context, string) (<-chan domain.TrackEvent, error) {
+	return nil, nil
+}
+func (noEvents) TrackRider(context.Context, string, string) error      { return nil }
+func (noEvents) UntrackRider(context.Context, string, string) error    { return nil }
+func (noEvents) RiderOrders(context.Context, string) ([]string, error) { return nil, nil }

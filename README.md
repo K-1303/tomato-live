@@ -2,6 +2,20 @@
 
 Backend for food-order dispatch and live tracking: 50,000 orders a day in one city, the nearest free rider assigned within seconds, no double assignment, and customers watching the rider move with an ETA.
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagram, data model and trade-offs.
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Orders: idempotent create, status machine, cancel | Done |
+| Payments: signed webhook, replay protection, pay before accept | Done |
+| Rider locations: Redis GEO, 60s offline | Done |
+| Dispatch: offers, accept, 30s timeout, capacity, no double assignment | Done |
+| Live tracking: SSE with status, location and ETA | Done |
+| AI support: `POST /api/support/ask` | Planned |
+| Load simulator and live deployment | Planned |
+
 ## How the code is organised
 
 One Go program with one rule: **requests flow in one direction.**
@@ -101,6 +115,36 @@ Create an admin token with the same `JWT_SECRET` the server uses:
 ```sh
 JWT_SECRET=... go run ./cmd/admin-token <user-uuid>
 ```
+
+## Test logins
+
+There are no passwords: every actor is a JWT. With `EVAL_ACTORS_ENABLED=true`, the call above returns a ready-to-use token for each rider, restaurant and customer (24 hours). Send it as `Authorization: Bearer <token>`. For an admin, run `JWT_SECRET=... go run ./cmd/admin-token <any-uuid>`. The webhook secret for tests is `whsec_aiopen_r2_test`. The Postman collection in `postman/` runs the main flows.
+
+## Endpoints
+
+| Endpoint | Role |
+|---|---|
+| `POST /api/orders` (`Idempotency-Key` header) | customer |
+| `GET /api/orders/:id`, `POST /api/orders/:id/status` | participants (admin sees all) |
+| `GET /api/orders/:id/track` | customer, admin. SSE: `snapshot`, `status`, `location`, `end`; each body is `{status, rider_id, location:{lat,lng}, eta_seconds}` |
+| `POST /api/payments/webhook` | payment provider (`X-Signature: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`) |
+| `POST /api/riders/:id/location` | the rider |
+| `GET /api/riders/:id/offers`, `POST /api/riders/:id/offers/:offerId/accept` | the rider |
+| `POST /api/eval/actors` | test hook, only when `EVAL_ACTORS_ENABLED=true` |
+| `GET /docs`, `GET /openapi.json`, `GET /healthz` | public |
+
+## AI usage log
+
+Claude Code (Anthropic) was used throughout as a pair programmer; the design, scope and every phase went through the owner's review.
+
+| Area | What AI did | How it was checked |
+|---|---|---|
+| Architecture | Proposed and applied the handler → usecase → repo layering and worker entry point | Owner reviewed and set the rules (three repo kinds, minimal comments, concise docs) |
+| Orders, payments, locations, dispatch, tracking | Wrote the code, SQL, migrations and OpenAPI entries phase by phase | Unit tests, real Postgres and Redis race tests with `-race`, live runs against the running server |
+| Tests | Wrote them, then broke the code on purpose to confirm each critical test fails without its guard | Mutation checks recorded per phase |
+| Docs, Postman collection | Drafted `README.md`, `ARCHITECTURE.md` and the collection | Owner reviewed; commands were run against a live server |
+
+Decisions that stayed with the owner: scope per phase, commit contents and messages, and what is deployed.
 
 ## Adding a feature
 

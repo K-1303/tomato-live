@@ -118,6 +118,30 @@
         }
       }
     },
+    "/api/orders/{id}/track": {
+      "get": {
+        "summary": "Watch an order live (Server-Sent Events)",
+        "description": "Customer who placed the order, or admin; anyone else gets 404. The response is a text/event-stream that stays open. It starts with a `snapshot` event, then sends `status` when the order's status or rider changes and `location` each time the assigned rider pings (about every 5 seconds). Every event has the same JSON body. `eta_seconds` is straight-line distance x 1.3 at 25 km/h, going through the restaurant before pickup; it is null until a rider is assigned and has a position, and after delivery. A `: keep-alive` comment is sent every 15 seconds. After DELIVERED or CANCELLED the server sends an `end` event and closes the stream. Send the bearer token in the Authorization header.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": {
+            "description": "Event stream",
+            "content": {
+              "text/event-stream": {
+                "schema": { "type": "string" },
+                "example": "event: snapshot\ndata: {\"status\":\"READY\",\"rider_id\":\"2e3fc61f-81f5-48b4-a30b-1acd6be70a4b\",\"location\":{\"lat\":12.971,\"lng\":77.59},\"eta_seconds\":412}\n\nevent: location\ndata: {\"status\":\"READY\",\"rider_id\":\"2e3fc61f-81f5-48b4-a30b-1acd6be70a4b\",\"location\":{\"lat\":12.9708,\"lng\":77.59},\"eta_seconds\":405}\n\n"
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/riders/{id}/location": {
       "post": {
         "summary": "Report a rider's position",
@@ -145,6 +169,79 @@
           "400": { "$ref": "#/components/responses/Error" },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/riders/{id}/offers": {
+      "get": {
+        "summary": "List a rider's open offers",
+        "description": "Rider only, and only for their own id (403 otherwise). Returns offers still waiting for an answer, oldest first. An offer lasts 30 seconds; after that it disappears from this list.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": {
+            "description": "Open offers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["offers"],
+                  "properties": {
+                    "offers": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["offer_id", "order_id"],
+                        "properties": {
+                          "offer_id": { "type": "string", "format": "uuid" },
+                          "order_id": { "type": "string", "format": "uuid" },
+                          "expires_at": { "type": "string", "format": "date-time" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/riders/{id}/offers/{offerId}/accept": {
+      "post": {
+        "summary": "Accept an offer",
+        "description": "Rider only, and only for their own offer (403 for another rider's id, 404 for an offer that is not theirs). The order is assigned atomically: at most one rider ever gets it. Accepting after the 30 second deadline returns 409, even if the expiry job has not run yet. Accepting an offer you already accepted returns 200 again.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "offerId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order assigned to the rider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "offer_id": { "type": "string", "format": "uuid" },
+                    "order_id": { "type": "string", "format": "uuid" },
+                    "status": { "type": "string", "const": "ACCEPTED" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
           "500": { "$ref": "#/components/responses/Error" }
         }
       }

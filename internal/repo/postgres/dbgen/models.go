@@ -20,6 +20,16 @@ type IdempotencyKey struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type Offer struct {
+	ID          pgtype.UUID
+	OrderID     pgtype.UUID
+	RiderID     pgtype.UUID
+	Status      string
+	ExpiresAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	RespondedAt pgtype.Timestamptz
+}
+
 type Order struct {
 	ID           pgtype.UUID
 	CustomerID   pgtype.UUID

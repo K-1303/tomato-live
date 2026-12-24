@@ -1,4 +1,4 @@
-// Package redis is the Redis repo (rider locations now; job queue and pub/sub later).
+// Package redis is the Redis repo: rider locations, the job queue and live order events.
 package redis
 
 import (
@@ -70,4 +70,16 @@ func (l *Locations) NearestOnline(ctx context.Context, lat, lng, radiusKm float6
 		riders[i] = domain.NearbyRider{ID: f.Name, DistanceKm: f.Dist, Lat: f.Latitude, Lng: f.Longitude}
 	}
 	return riders, nil
+}
+
+// Position returns the rider's latest position; ok is false if they have none (never pinged or evicted).
+func (l *Locations) Position(ctx context.Context, riderID string) (p domain.Point, ok bool, err error) {
+	pos, err := l.client.GeoPos(ctx, l.geoKey, riderID).Result()
+	if err != nil {
+		return domain.Point{}, false, fmt.Errorf("rider position: %w", err)
+	}
+	if len(pos) == 0 || pos[0] == nil {
+		return domain.Point{}, false, nil
+	}
+	return domain.Point{Lat: pos[0].Latitude, Lng: pos[0].Longitude}, true, nil
 }

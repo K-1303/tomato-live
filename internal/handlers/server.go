@@ -26,6 +26,8 @@ type Deps struct {
 	Orders      OrdersUsecase
 	Payments    PaymentsUsecase
 	Locations   LocationsUsecase
+	Dispatch    DispatchUsecase
+	Tracking    TrackingUsecase
 	EvalEnabled bool // /api/eval/* test hooks
 }
 
@@ -46,8 +48,13 @@ func NewRouter(d Deps) http.Handler {
 		r.With(RequireRole(d.Auth, domain.RoleCustomer)).Post("/orders", orders.create)
 		r.With(anyRole).Get("/orders/{id}", orders.get)
 		r.With(anyRole).Post("/orders/{id}/status", orders.updateStatus)
+		r.With(RequireRole(d.Auth, domain.RoleCustomer, domain.RoleAdmin)).Get("/orders/{id}/track", trackHandler{d.Tracking, heartbeatEvery}.track)
 		r.Post("/payments/webhook", paymentsHandler{d.Payments}.webhook)
-		r.With(RequireRole(d.Auth, domain.RoleRider)).Post("/riders/{id}/location", ridersHandler{d.Locations}.location)
+		riderOnly := RequireRole(d.Auth, domain.RoleRider)
+		offers := offersHandler{d.Dispatch}
+		r.With(riderOnly).Post("/riders/{id}/location", ridersHandler{d.Locations}.location)
+		r.With(riderOnly).Get("/riders/{id}/offers", offers.list)
+		r.With(riderOnly).Post("/riders/{id}/offers/{offerId}/accept", offers.accept)
 	})
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {

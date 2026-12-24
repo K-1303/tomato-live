@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/tomato-live/backend/internal/domain"
 )
@@ -21,6 +22,8 @@ type OrderRepo interface {
 	LockOrder(ctx context.Context, id string) (domain.Order, error) // row lock until the transaction ends
 	SetOrderStatus(ctx context.Context, id string, status domain.OrderStatus) error
 	AddOrderEvent(ctx context.Context, orderID string, from, to domain.OrderStatus, actorID string) error
+	ReleaseRiderSlot(ctx context.Context, riderID string) error
+	CancelPendingOffer(ctx context.Context, orderID string) (riderID string, err error) // "" when there was none
 }
 
 type CreateOrderInput struct {
@@ -33,12 +36,14 @@ type CreateOrderInput struct {
 }
 
 type Orders struct {
-	tx   Tx
-	repo OrderRepo
+	tx     Tx
+	repo   OrderRepo
+	queue  DispatchQueue
+	events Events
 }
 
-func NewOrders(tx Tx, repo OrderRepo) *Orders {
-	return &Orders{tx: tx, repo: repo}
+func NewOrders(tx Tx, repo OrderRepo, queue DispatchQueue, events Events) *Orders {
+	return &Orders{tx: tx, repo: repo, queue: queue, events: events}
 }
 
 var errOrderNotFound = domain.NewError(domain.ErrNotFound, "order not found")
@@ -140,6 +145,9 @@ func (u *Orders) UpdateStatus(ctx context.Context, caller domain.Principal, id s
 		if err := u.repo.AddOrderEvent(ctx, id, order.Status, to, caller.UserID); err != nil {
 			return fmt.Errorf("record event: %w", err)
 		}
+		if err := u.releaseRider(ctx, order, to); err != nil {
+			return err
+		}
 		if updated, err = u.repo.GetOrder(ctx, id); err != nil {
 			return fmt.Errorf("reload order: %w", err)
 		}
@@ -148,7 +156,49 @@ func (u *Orders) UpdateStatus(ctx context.Context, caller domain.Principal, id s
 	if err != nil {
 		return domain.Order{}, err
 	}
+	if to == domain.OrderReady {
+		// The order is already READY, so a failed enqueue is left to the dispatch sweep.
+		if err := u.queue.EnqueueOffer(ctx, id); err != nil {
+			log.Printf("enqueue dispatch for order %s: %v", id, err)
+		}
+	}
+	u.announce(ctx, updated)
 	return updated, nil
+}
+
+// announce tells anyone tracking the order about its new status. Failures are logged:
+// the change is already saved and a client that reconnects gets a fresh snapshot.
+func (u *Orders) announce(ctx context.Context, o domain.Order) {
+	ev := domain.TrackEvent{Type: domain.TrackStatus, Status: o.Status, RiderID: o.RiderID}
+	if err := u.events.Publish(ctx, o.ID, ev); err != nil {
+		log.Printf("publish status of order %s: %v", o.ID, err)
+	}
+	if o.Status.Terminal() && o.RiderID != "" {
+		if err := u.events.UntrackRider(ctx, o.RiderID, o.ID); err != nil {
+			log.Printf("untrack order %s: %v", o.ID, err)
+		}
+	}
+}
+
+// releaseRider frees the slot an order holds on a rider once it ends: delivered, or cancelled.
+func (u *Orders) releaseRider(ctx context.Context, order domain.Order, to domain.OrderStatus) error {
+	if to != domain.OrderDelivered && to != domain.OrderCancelled {
+		return nil
+	}
+	riderID := order.RiderID
+	if riderID == "" && to == domain.OrderCancelled {
+		var err error
+		if riderID, err = u.repo.CancelPendingOffer(ctx, order.ID); err != nil {
+			return fmt.Errorf("cancel offer: %w", err)
+		}
+	}
+	if riderID == "" {
+		return nil
+	}
+	if err := u.repo.ReleaseRiderSlot(ctx, riderID); err != nil {
+		return fmt.Errorf("release rider slot: %w", err)
+	}
+	return nil
 }
 
 // requestHash fingerprints a create request to tell a replay from a reused key.
