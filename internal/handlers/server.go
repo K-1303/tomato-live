@@ -28,6 +28,7 @@ type Deps struct {
 	Locations   LocationsUsecase
 	Dispatch    DispatchUsecase
 	Tracking    TrackingUsecase
+	Support     SupportUsecase
 	EvalEnabled bool // /api/eval/* test hooks
 }
 
@@ -48,6 +49,7 @@ func NewRouter(d Deps) http.Handler {
 		r.With(RequireRole(d.Auth, domain.RoleCustomer)).Post("/orders", orders.create)
 		r.With(anyRole).Get("/orders/{id}", orders.get)
 		r.With(anyRole).Post("/orders/{id}/status", orders.updateStatus)
+		r.With(anyRole).Post("/support/ask", supportHandler{d.Support}.ask)
 		r.With(RequireRole(d.Auth, domain.RoleCustomer, domain.RoleAdmin)).Get("/orders/{id}/track", trackHandler{d.Tracking, heartbeatEvery}.track)
 		r.Post("/payments/webhook", paymentsHandler{d.Payments}.webhook)
 		riderOnly := RequireRole(d.Auth, domain.RoleRider)

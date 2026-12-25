@@ -35,6 +35,8 @@ func writeUseCaseError(w http.ResponseWriter, err error) {
 	var appErr *domain.AppError
 	if errors.As(err, &appErr) {
 		switch {
+		case errors.Is(err, domain.ErrDependencyUnavailable):
+			writeError(w, http.StatusServiceUnavailable, "DEPENDENCY_UNAVAILABLE", appErr.Message)
 		case errors.Is(err, domain.ErrInvalid):
 			writeError(w, http.StatusBadRequest, "INVALID_REQUEST", appErr.Message)
 		case errors.Is(err, domain.ErrUnauthenticated):

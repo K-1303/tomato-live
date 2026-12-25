@@ -78,6 +78,25 @@
         }
       }
     },
+    "/api/support/ask": {
+      "post": {
+        "summary": "Ask for support about an order",
+        "description": "Customer, restaurant, assigned rider or admin. Answers are based only on order tools backed by real database data.",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupportRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Support answer", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SupportAnswer" } } } },
+          "400": { "$ref": "#/components/responses/Error" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/payments/webhook": {
       "post": {
         "summary": "Payment provider webhook",
@@ -327,6 +346,27 @@
     },
     "schemas": {
       "OrderStatus": { "type": "string", "enum": ["PLACED", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED", "CANCELLED"] },
+      "SupportRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order_id", "question"],
+        "properties": {
+          "order_id": { "type": "string", "format": "uuid" },
+          "question": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      },
+      "SupportAnswer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order_id", "status", "eta_seconds", "answer"],
+        "properties": {
+          "order_id": { "type": "string", "format": "uuid" },
+          "status": { "$ref": "#/components/schemas/OrderStatus" },
+          "eta_seconds": { "type": ["integer", "null"], "minimum": 0 },
+          "answer": { "type": "string" },
+          "delay_reason": { "type": "string", "enum": ["AWAITING_PAYMENT", "RESTAURANT_SLOW", "NO_RIDER_AVAILABLE", "DELIVERY_SLOW", "NONE"], "description": "Admins only" }
+        }
+      },
       "CreateOrderRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -374,6 +414,7 @@
           "drop": { "type": "object", "properties": { "lat": { "type": "number" }, "lng": { "type": "number" } } },
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" }
+          ,"delay_reason": { "type": "string", "enum": ["AWAITING_PAYMENT", "RESTAURANT_SLOW", "NO_RIDER_AVAILABLE", "DELIVERY_SLOW", "NONE"], "description": "Admins only" }
         }
       }
     },

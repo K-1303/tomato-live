@@ -35,8 +35,25 @@ func TestLoadReadsWebhookSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if string(cfg.WebhookSecret) != "whsec_aiopen_r2_test" {
 		t.Fatalf("got %q", cfg.WebhookSecret)
+	}
+}
+
+func TestLoadGeminiSettings(t *testing.T) {
+	setSecrets(t)
+	t.Setenv("GEMINI_API_KEY", "test-key")
+	t.Setenv("LLM_MODEL", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GeminiKey != "test-key" {
+		t.Fatalf("GeminiKey = %q", cfg.GeminiKey)
+	}
+	if cfg.LLMModel != "gemini-helium" {
+		t.Fatalf("LLMModel = %q", cfg.LLMModel)
 	}
 }
 

@@ -13,6 +13,8 @@ type Config struct {
 	JWTSecret         []byte
 	WebhookSecret     []byte
 	EvalActorsEnabled bool
+	GeminiKey         string
+	LLMModel          string
 }
 
 func Load() (Config, error) {
@@ -22,6 +24,8 @@ func Load() (Config, error) {
 		RedisURL:      envOr("REDIS_URL", "redis://localhost:6379/0"),
 		JWTSecret:     []byte(os.Getenv("JWT_SECRET")),
 		WebhookSecret: []byte(os.Getenv("WEBHOOK_SECRET")),
+		GeminiKey:     envOr("GEMINI_API_KEY", ""),
+		LLMModel:      envOr("LLM_MODEL", "gemini-helium"),
 	}
 	if len(cfg.JWTSecret) < 32 {
 		return Config{}, fmt.Errorf("JWT_SECRET must be at least 32 bytes")

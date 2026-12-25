@@ -7,11 +7,12 @@ import (
 
 // Kinds of expected failures; the handler maps each to an HTTP status.
 var (
-	ErrInvalid         = errors.New("invalid")
-	ErrUnauthenticated = errors.New("unauthenticated")
-	ErrForbidden       = errors.New("forbidden")
-	ErrNotFound        = errors.New("not found")
-	ErrConflict        = errors.New("conflict")
+	ErrInvalid               = errors.New("invalid")
+	ErrUnauthenticated       = errors.New("unauthenticated")
+	ErrForbidden             = errors.New("forbidden")
+	ErrNotFound              = errors.New("not found")
+	ErrConflict              = errors.New("conflict")
+	ErrDependencyUnavailable = errors.New("dependency unavailable")
 )
 
 // AppError is an expected failure whose message is safe to show the client.

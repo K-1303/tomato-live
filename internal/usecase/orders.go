@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/tomato-live/backend/internal/domain"
 )
@@ -36,14 +37,19 @@ type CreateOrderInput struct {
 }
 
 type Orders struct {
-	tx     Tx
-	repo   OrderRepo
-	queue  DispatchQueue
-	events Events
+	tx      Tx
+	repo    OrderRepo
+	queue   DispatchQueue
+	events  Events
+	support SupportRepo
 }
 
-func NewOrders(tx Tx, repo OrderRepo, queue DispatchQueue, events Events) *Orders {
-	return &Orders{tx: tx, repo: repo, queue: queue, events: events}
+func NewOrders(tx Tx, repo OrderRepo, queue DispatchQueue, events Events, support ...SupportRepo) *Orders {
+	u := &Orders{tx: tx, repo: repo, queue: queue, events: events}
+	if len(support) > 0 {
+		u.support = support[0]
+	}
+	return u
 }
 
 var errOrderNotFound = domain.NewError(domain.ErrNotFound, "order not found")
@@ -118,6 +124,13 @@ func (u *Orders) Get(ctx context.Context, caller domain.Principal, id string) (d
 	}
 	if err != nil {
 		return domain.Order{}, fmt.Errorf("get order: %w", err)
+	}
+	if caller.Role == domain.RoleAdmin && u.support != nil {
+		timeline, err := u.support.OrderTimeline(ctx, id)
+		if err != nil {
+			return domain.Order{}, fmt.Errorf("get order delay: %w", err)
+		}
+		order.DelayReason = domain.ClassifyDelay(timeline, time.Now())
 	}
 	return order, nil
 }

@@ -61,6 +61,7 @@ type orderResponse struct {
 	Drop         dropJSON        `json:"drop"`
 	CreatedAt    time.Time       `json:"created_at"`
 	UpdatedAt    time.Time       `json:"updated_at"`
+	DelayReason  *string         `json:"delay_reason,omitempty"`
 }
 
 type dropJSON struct {
@@ -78,6 +79,10 @@ func toOrderResponse(o domain.Order) orderResponse {
 	}
 	if o.RiderID != "" {
 		resp.RiderID = &o.RiderID
+	}
+	if o.DelayReason != "" {
+		v := string(o.DelayReason)
+		resp.DelayReason = &v
 	}
 	for _, it := range o.Items {
 		resp.Items = append(resp.Items, orderItemJSON{it.Name, it.Qty, centsToAmount(it.PriceCents)})
@@ -165,7 +170,11 @@ func (h ordersHandler) get(w http.ResponseWriter, r *http.Request) {
 		writeUseCaseError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, toOrderResponse(order))
+	resp := toOrderResponse(order)
+	if caller.Role != domain.RoleAdmin {
+		resp.DelayReason = nil
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (h ordersHandler) updateStatus(w http.ResponseWriter, r *http.Request) {

@@ -34,6 +34,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in your environment}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET in your environment}
       EVAL_ACTORS_ENABLED: ${EVAL_ACTORS_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-helium}
     depends_on:
       postgres:
         condition: service_healthy

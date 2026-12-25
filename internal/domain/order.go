@@ -43,6 +43,7 @@ type Order struct {
 	Paid         bool
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	DelayReason  DelayReason
 }
 
 func TotalCents(items []OrderItem) int64 {

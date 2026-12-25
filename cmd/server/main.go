@@ -16,6 +16,7 @@ import (
 	"github.com/tomato-live/backend/internal/config"
 	"github.com/tomato-live/backend/internal/handlers"
 	"github.com/tomato-live/backend/internal/platform"
+	"github.com/tomato-live/backend/internal/repo/external"
 	"github.com/tomato-live/backend/internal/repo/postgres"
 	redisrepo "github.com/tomato-live/backend/internal/repo/redis"
 	"github.com/tomato-live/backend/internal/usecase"
@@ -56,15 +57,17 @@ func run() error {
 	locationRepo := redisrepo.NewLocations(rdb, "")
 	queue := redisrepo.NewQueue(rdb)
 	events := redisrepo.NewEvents(rdb, "")
+	llm := external.NewLLM(cfg.GeminiKey, cfg.LLMModel)
 
 	// Usecases
 	auth := usecase.NewAuth(cfg.JWTSecret)
 	actors := usecase.NewActors(store, store, auth)
-	orders := usecase.NewOrders(store, store, queue, events)
+	orders := usecase.NewOrders(store, store, queue, events, store)
 	payments := usecase.NewPayments(store, store, cfg.WebhookSecret)
 	locations := usecase.NewLocations(locationRepo, events)
 	dispatch := usecase.NewDispatch(store, store, locationRepo, queue, events)
 	tracking := usecase.NewTracking(store, locationRepo, events)
+	support := usecase.NewSupport(store, locationRepo, llm)
 
 	// Entry points: handlers and worker
 	router := handlers.NewRouter(handlers.Deps{
@@ -81,6 +84,7 @@ func run() error {
 		Locations:   locations,
 		Dispatch:    dispatch,
 		Tracking:    tracking,
+		Support:     support,
 		EvalEnabled: cfg.EvalActorsEnabled,
 	})
 	jobs, err := worker.New(cfg.RedisURL, dispatch)
