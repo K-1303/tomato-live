@@ -50,6 +50,7 @@ type geminiFunctionResponse struct {
 
 type geminiPart struct {
 	Text             string                  `json:"text,omitempty"`
+	ThoughtSignature string                  `json:"thoughtSignature,omitempty"`
 	FunctionCall     *geminiFunctionCall     `json:"functionCall,omitempty"`
 	FunctionResponse *geminiFunctionResponse `json:"functionResponse,omitempty"`
 }
@@ -101,9 +102,12 @@ func (l *LLM) Chat(ctx context.Context, system string, msgs []usecase.LLMMessage
 				if len(args) == 0 {
 					args = json.RawMessage(`{}`)
 				}
-				content.Parts = append(content.Parts, geminiPart{FunctionCall: &geminiFunctionCall{
-					ID: call.ID, Name: call.Name, Args: args,
-				}})
+				content.Parts = append(content.Parts, geminiPart{
+					ThoughtSignature: call.ThoughtSignature,
+					FunctionCall: &geminiFunctionCall{
+						ID: call.ID, Name: call.Name, Args: args,
+					},
+				})
 			}
 			contents = append(contents, content)
 		default:
@@ -189,6 +193,7 @@ func (l *LLM) Chat(ctx context.Context, system string, msgs []usecase.LLMMessage
 			}
 			out.ToolCalls = append(out.ToolCalls, usecase.LLMToolCall{
 				ID: call.ID, Name: call.Name, Input: args,
+				ThoughtSignature: part.ThoughtSignature,
 			})
 		}
 	}

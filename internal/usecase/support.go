@@ -12,9 +12,10 @@ import (
 )
 
 type LLMToolCall struct {
-	ID    string
-	Name  string
-	Input json.RawMessage
+	ID               string
+	Name             string
+	Input            json.RawMessage
+	ThoughtSignature string
 }
 
 type LLMMessage struct {

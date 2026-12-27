@@ -41,6 +41,9 @@ func TestGeminiChatMapsToolCallsAndResults(t *testing.T) {
 			if request.Contents[1].Parts[0].FunctionCall.Name != "get_order_status" {
 				t.Errorf("model tool call = %#v", request.Contents[1].Parts)
 			}
+			if got := request.Contents[1].Parts[0].ThoughtSignature; got != "sig-to-gemini" {
+				t.Errorf("forwarded thought signature = %q", got)
+			}
 			if got := len(request.Contents[2].Parts); got != 2 {
 				t.Errorf("coalesced function response parts = %d, want 2", got)
 			}
@@ -52,14 +55,14 @@ func TestGeminiChatMapsToolCallsAndResults(t *testing.T) {
 			t.Errorf("tool declarations = %#v", request.Tools)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"id":"next","name":"get_eta","args":{"checked":true}}}]}}]}`))
+		_, _ = w.Write([]byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"id":"next","name":"get_eta","args":{"checked":true}},"thoughtSignature":"sig-from-gemini"}]}}]}`))
 	}))
 	defer server.Close()
 
 	client := &LLM{key: "test-key", model: "gemini-helium", client: server.Client(), endpoint: server.URL + "/v1beta/models/"}
 	reply, err := client.Chat(context.Background(), "use only tool data", []usecase.LLMMessage{
 		{Role: "user", Content: "where is my order?"},
-		{Role: "assistant", ToolCalls: []usecase.LLMToolCall{{ID: "call-1", Name: "get_order_status", Input: json.RawMessage(`{}`)}}},
+		{Role: "assistant", ToolCalls: []usecase.LLMToolCall{{ID: "call-1", Name: "get_order_status", Input: json.RawMessage(`{}`), ThoughtSignature: "sig-to-gemini"}}},
 		{Role: "user", ToolCallID: "call-1", ToolName: "get_order_status", Content: `{"status":"READY"}`},
 		{Role: "user", ToolCallID: "call-2", ToolName: "get_eta", Content: `{"eta_seconds":12}`},
 	}, []usecase.LLMTool{{Name: "get_order_status", Description: "get state"}})
@@ -67,7 +70,8 @@ func TestGeminiChatMapsToolCallsAndResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(reply.ToolCalls) != 1 || reply.ToolCalls[0].Name != "get_eta" ||
-		!reflect.DeepEqual(reply.ToolCalls[0].Input, json.RawMessage(`{"checked":true}`)) {
+		!reflect.DeepEqual(reply.ToolCalls[0].Input, json.RawMessage(`{"checked":true}`)) ||
+		reply.ToolCalls[0].ThoughtSignature != "sig-from-gemini" {
 		t.Fatalf("reply = %#v", reply)
 	}
 }
