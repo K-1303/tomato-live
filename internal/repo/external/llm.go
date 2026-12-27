@@ -31,7 +31,7 @@ func NewLLM(key, model string) *LLM {
 	}
 	return &LLM{
 		key: key, model: model,
-		client:   &http.Client{Timeout: 20 * time.Second},
+		client:   &http.Client{Timeout: 60 * time.Second},
 		endpoint: geminiAPIURL,
 	}
 }
