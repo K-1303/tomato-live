@@ -2,6 +2,8 @@
 
 One Go program (API + background worker) backed by Postgres and Redis. Postgres is the source of truth and the referee for every race; Redis holds what changes every few seconds (rider positions, the job queue, live events).
 
+See [docs/end-to-end-flow.md](docs/end-to-end-flow.md) for the detailed API, Redis, Postgres, and worker sequence from checkout to delivery.
+
 ```mermaid
 flowchart TD
   C[Customer] -->|POST /api/orders| API
