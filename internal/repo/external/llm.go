@@ -162,7 +162,7 @@ func (l *LLM) Chat(ctx context.Context, system string, msgs []usecase.LLMMessage
 		return usecase.LLMReply{}, fmt.Errorf("read Gemini response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		log.Printf("Gemini returned status %d", resp.StatusCode)
+		log.Printf("Gemini returned status %d: %s", resp.StatusCode, raw)
 		return usecase.LLMReply{}, fmt.Errorf("Gemini API returned %d", resp.StatusCode)
 	}
 
