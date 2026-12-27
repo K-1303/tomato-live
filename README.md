@@ -13,8 +13,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the diagram, data model and trade-off
 | Rider locations: Redis GEO, 60s offline | Done |
 | Dispatch: offers, accept, 30s timeout, capacity, no double assignment | Done |
 | Live tracking: SSE with status, location and ETA | Done |
-| AI support: `POST /api/support/ask` | Planned |
-| Load simulator and live deployment | Planned |
+| AI support: `POST /api/support/ask` | Available with a Gemini API key |
+| Load simulator | Available |
 
 ## How the code is organised
 
@@ -93,6 +93,8 @@ The API is at `http://localhost:8080`. The server needs Postgres and Redis at st
 | `REDIS_URL` | `redis://localhost:6379/0` | Job queue, locations and pub/sub |
 | `HTTP_ADDR` | `:8080` | Listen address |
 | `EVAL_ACTORS_ENABLED` | `false` | Turns on the `/api/eval/*` test hooks. Keep it off wherever they are not needed |
+| `GEMINI_API_KEY` | none | Optional; enables AI support |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | Gemini model used by AI support |
 
 ## API
 
@@ -102,13 +104,27 @@ The API is at `http://localhost:8080`. The server needs Postgres and Redis at st
 - Errors: always the format shown above.
 - Test hook: `POST /api/eval/actors` creates riders, restaurants and customers and returns a JWT for each. It exists only when `EVAL_ACTORS_ENABLED=true`.
 
+## Live deployment
+
+`<<Live Link>>`
+
+Docs: `/docs` · OpenAPI: `/openapi.json` · Health: `/healthz`.
+
+For testing only: webhook secret `whsec_aiopen_r2_test` (must match the server); enable `EVAL_ACTORS_ENABLED` for test actors and the simulator. The simulator writes test data. AI support requires `GEMINI_API_KEY`.
+
+Set `TEST_BASE_URL` to the API base URL, then run:
+
+```sh
+go run ./cmd/simulator -base-url "$TEST_BASE_URL" -webhook-secret whsec_aiopen_r2_test -riders 100 -orders 200 -duration 2m
+```
+
 ```sh
 curl -X POST http://localhost:8080/api/eval/actors \
   -H 'Content-Type: application/json' \
   -d '{"riders":2,"restaurants":1,"customers":1,"near":{"lat":12.97,"lng":77.59},"rider_capacity":2}'
 ```
 
-`postman/` holds a Postman collection that sets up test users, saves their tokens and checks the expected response of each request.
+`postman/` holds a Postman collection for the main flows.
 
 Create an admin token with the same `JWT_SECRET` the server uses:
 
@@ -118,7 +134,7 @@ JWT_SECRET=... go run ./cmd/admin-token <user-uuid>
 
 ## Test logins
 
-There are no passwords: every actor is a JWT. With `EVAL_ACTORS_ENABLED=true`, the call above returns a ready-to-use token for each rider, restaurant and customer (24 hours). Send it as `Authorization: Bearer <token>`. For an admin, run `JWT_SECRET=... go run ./cmd/admin-token <any-uuid>`. The webhook secret for tests is `whsec_aiopen_r2_test`. The Postman collection in `postman/` runs the main flows.
+There are no passwords: every actor is a JWT. With `EVAL_ACTORS_ENABLED=true`, the call above returns a ready-to-use token for each rider, restaurant and customer (24 hours). Send it as `Authorization: Bearer <token>`. For an admin, run `JWT_SECRET=... go run ./cmd/admin-token <any-uuid>`.
 
 ## Endpoints
 
